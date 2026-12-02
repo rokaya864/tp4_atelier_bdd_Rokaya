@@ -16,7 +16,21 @@ CREATE TABLE IF NOT EXISTS machines (
     derniere_revision TEXT
 );
 
--- Étape 1 : écrivez ici les tables releves et interventions.
+CREATE TABLE IF NOT EXISTS releves (
+    id          INTEGER PRIMARY KEY,
+    machine_id  TEXT NOT NULL REFERENCES machines(id),
+    horodatage  TEXT NOT NULL,
+    temperature REAL NOT NULL,
+    vibration   REAL NOT NULL CHECK (vibration >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS interventions (
+    id         INTEGER PRIMARY KEY,
+    machine_id TEXT NOT NULL REFERENCES machines(id),
+    date       TEXT NOT NULL,
+    technicien TEXT NOT NULL,
+    duree_min  INTEGER NOT NULL CHECK (duree_min > 0)
+);
 """
 
 
@@ -26,7 +40,10 @@ def connecter(chemin=":memory:") -> sqlite3.Connection:
     Les lignes lues se comportent comme des dictionnaires (sqlite3.Row), et les clés étrangères
     sont vérifiées (SQLite ne le fait pas par défaut).
     """
-    raise NotImplementedError("à compléter")
+    conn = sqlite3.connect(chemin)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
 
 
 def creer_schema(conn: sqlite3.Connection) -> None:
