@@ -114,7 +114,17 @@ def machines_silencieuses(conn):
     return [ligne[0] for ligne in conn.execute(requete)]
 
 def enregistrer_intervention(conn, machine_id, date, technicien, duree_min):
-    raise NotImplementedError("à compléter")
+    with conn:
+        curseur = conn.execute(
+            "UPDATE machines SET derniere_revision = ? WHERE id = ?",
+            (date, machine_id))
+        if curseur.rowcount == 0:
+            raise MachineInconnue(machine_id)
+        curseur = conn.execute(
+            "INSERT INTO interventions (machine_id, date, technicien, duree_min) "
+            "VALUES (?, ?, ?, ?)",
+            (machine_id, date, technicien, duree_min))
+        return curseur.lastrowid
 
 
 def classement(conn):
