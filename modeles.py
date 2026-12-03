@@ -36,6 +36,16 @@ class Releve(Base):
     vibration: Mapped[float] = mapped_column(CheckConstraint("vibration >= 0"))
 
     machine: Mapped[Machine] = relationship(back_populates="releves")
-
     def __repr__(self) -> str:
         return f"Releve({self.machine_id!r}, {self.horodatage!r}, {self.temperature}, {self.vibration})"
+
+
+class Intervention(Base):
+    """Une ligne de la table interventions."""
+    __tablename__ = "interventions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    machine_id: Mapped[str] = mapped_column(ForeignKey("machines.id"))
+    date: Mapped[str]
+    technicien: Mapped[str]
+    duree_min: Mapped[int] = mapped_column(CheckConstraint("duree_min > 0"))
