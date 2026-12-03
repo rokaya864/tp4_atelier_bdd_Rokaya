@@ -52,6 +52,11 @@ class Depot(ABC):
 
 
 # --- Étape 5 : le dépôt SQLAlchemy ---------------------------------------------------------------
+def _en_alerte():
+    """Condition d'alerte (seuils stricts), partagée par alertes() et classement()."""
+    return or_(Releve.temperature > Machine.temp_max, Releve.vibration > Machine.vib_max)
+
+
 class DepotORM(Depot):
     """Le dépôt écrit avec l'ORM : on manipule des objets Machine et Releve, pas du SQL."""
 
@@ -66,24 +71,51 @@ class DepotORM(Depot):
 
     def ajouter_machines(self, machines):
         """Une fiche JSON a exactement les noms de colonnes : Machine(**fiche)."""
-        raise NotImplementedError("à compléter")
+        with Session(self.moteur) as session, session.begin():
+            session.add_all([Machine(**fiche) for fiche in machines.values()])
 
     def importer_releves(self, releves):
-        raise NotImplementedError("à compléter")
+        with Session(self.moteur) as session, session.begin():
+            session.add_all([
+                Releve(machine_id=machine, horodatage=horodatage.strftime(base.FORMAT_DATE),
+                       temperature=temperature, vibration=vibration)
+                for machine, horodatage, temperature, vibration in releves
+            ])
+        return len(releves)
 
     def moyennes(self):
-        raise NotImplementedError("à compléter")
+        requete = (select(Releve.machine_id,
+                          func.round(func.avg(Releve.temperature), 1),
+                          func.round(func.avg(Releve.vibration), 2))
+                   .group_by(Releve.machine_id)
+                   .order_by(Releve.machine_id))
+        with Session(self.moteur) as session:
+            return {machine: (temp, vib) for machine, temp, vib in session.execute(requete)}
 
     def alertes(self):
-        raise NotImplementedError("à compléter")
+        requete = (select(Releve.machine_id, Releve.horodatage)
+                   .join(Releve.machine)
+                   .where(_en_alerte())
+                   .order_by(Releve.horodatage, Releve.machine_id))
+        with Session(self.moteur) as session:
+            return [(machine, horodatage) for machine, horodatage in session.execute(requete)]
 
     def releves_de(self, machine_id):
         """On passe par la relation machine.releves : aucune requête écrite à la main."""
-        raise NotImplementedError("à compléter")
+        with Session(self.moteur) as session:
+            machine = session.get(Machine, machine_id)
+            if machine is None:
+                raise MachineInconnue(machine_id)
+            return [(r.horodatage, r.temperature, r.vibration) for r in machine.releves]
 
     # --- Étape 7
     def classement(self):
-        raise NotImplementedError("à compléter")
+        requete = (select(Machine.id, func.count(Releve.id).label("nombre"))
+                   .outerjoin(Releve, and_(Releve.machine_id == Machine.id, _en_alerte()))
+                   .group_by(Machine.id)
+                   .order_by(func.count(Releve.id).desc(), Machine.id))
+        with Session(self.moteur) as session:
+            return [(machine, nombre) for machine, nombre in session.execute(requete)]
 
 
 # --- Étape 6 : le dépôt sqlite3 et le rapport ----------------------------------------------------
@@ -100,25 +132,37 @@ class DepotSQL(Depot):
         self.conn.close()
 
     def ajouter_machines(self, machines):
-        raise NotImplementedError("à compléter")
+        with self.conn:
+            for fiche in machines.values():
+                base.ajouter_machine(self.conn, fiche)
 
     def importer_releves(self, releves):
-        raise NotImplementedError("à compléter")
+        with self.conn:
+            return base.ajouter_releves(self.conn, releves)
 
     def moyennes(self):
-        raise NotImplementedError("à compléter")
+        return base.moyennes(self.conn)
 
     def alertes(self):
-        raise NotImplementedError("à compléter")
+        return base.alertes(self.conn)
 
     def releves_de(self, machine_id):
-        raise NotImplementedError("à compléter")
+        if base.chercher_machine(self.conn, machine_id) is None:
+            raise MachineInconnue(machine_id)
+        return base.releves_de(self.conn, machine_id)
 
     # --- Étape 7
     def classement(self):
-        raise NotImplementedError("à compléter")
+        return base.classement(self.conn)
 
 
 def rapport(depot: Depot) -> str:
     """Le texte du rapport, construit uniquement avec les méthodes de Depot (polymorphisme)."""
-    raise NotImplementedError("à compléter")
+    lignes = ["Moyennes par machine :"]
+    for machine, (temp, vib) in depot.moyennes().items():
+        lignes.append(f"  {machine}  température {temp:5.1f}   vibration {vib:4.2f}")
+    alertes = depot.alertes()
+    lignes.append(f"Relevés en alerte : {len(alertes)}")
+    for machine, horodatage in alertes:
+        lignes.append(f"  {horodatage}  {machine}")
+    return "\n".join(lignes)
