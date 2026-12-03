@@ -86,7 +86,11 @@ def chercher_machine_dangereuse(conn, identifiant):
 
 
 def moyennes(conn):
-    raise NotImplementedError("à compléter")
+    requete = (
+        "SELECT machine_id, ROUND(AVG(temperature), 1), ROUND(AVG(vibration), 2) "
+        "FROM releves GROUP BY machine_id ORDER BY machine_id"
+    )
+    return {ligne[0]: (ligne[1], ligne[2]) for ligne in conn.execute(requete)}
 
 
 def alertes(conn):
