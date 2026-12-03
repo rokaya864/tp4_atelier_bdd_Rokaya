@@ -94,16 +94,24 @@ def moyennes(conn):
 
 
 def alertes(conn):
-    raise NotImplementedError("à compléter")
+    requete = ("SELECT r.machine_id, r.horodatage FROM releves AS r "
+               "JOIN machines AS m ON m.id = r.machine_id "
+               "WHERE r.temperature > m.temp_max OR r.vibration > m.vib_max "
+               "ORDER BY r.horodatage, r.machine_id")
+    return [tuple(ligne) for ligne in conn.execute(requete)]
 
 
 def releves_de(conn, machine_id):
-    raise NotImplementedError("à compléter")
+    requete = ("SELECT horodatage, temperature, vibration FROM releves "
+               "WHERE machine_id = ? ORDER BY horodatage")
+    return [tuple(ligne) for ligne in conn.execute(requete, (machine_id,))]
 
 
 def machines_silencieuses(conn):
-    raise NotImplementedError("à compléter")
-
+    requete = ("SELECT m.id FROM machines AS m "
+               "LEFT JOIN releves AS r ON r.machine_id = m.id "
+               "WHERE r.id IS NULL ORDER BY m.id")
+    return [ligne[0] for ligne in conn.execute(requete)]
 
 def enregistrer_intervention(conn, machine_id, date, technicien, duree_min):
     raise NotImplementedError("à compléter")
